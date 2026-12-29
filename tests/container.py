@@ -29,6 +29,16 @@ def run():
         print(docker("exec", name, "cat", "/venv/checksums"))
         print(docker("exec", name, "pip", "check"))
         docker("exec", name, "corkboard", "doctor", ok=False)
+        docker(
+            "run",
+            "--rm",
+            "--network=none",
+            "-v",
+            name + ":/data",
+            image,
+            "serve",
+            ok=False,
+        )
         with tempfile.TemporaryDirectory() as tmp:
             result = scenario(
                 base, docker("exec", name, "cat", "/data/catalog/setup"), Path(tmp)

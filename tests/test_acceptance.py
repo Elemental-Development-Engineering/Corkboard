@@ -281,6 +281,14 @@ def scenario(base, code, tmp_path):
         assert not post(h, "do/browse", favorites=True)["pins"][0]["approved"]
         assert not post(guest, "do/browse", favorites=True)["pins"]
         post(h, "do/approve", board=b, pin=p, value=True)
+        page.get_by_text("＋ Add pin").click()
+        page.locator("select[name=board]").select_option(b)
+        page.get_by_label("Title", exact=True).fill("Human sketch")
+        page.locator("input[type=file]").set_input_files(
+            {"name": "paint.png", "mimeType": "image/png", "buffer": sketch(3)}
+        )
+        page.get_by_role("button", name="Save", exact=True).click()
+        page.get_by_text("Human sketch", exact=True).wait_for()
         assert not external, external
         browser.close()
         proposal = post(a, "do/remove", pin=p, board=b)
@@ -292,6 +300,16 @@ def scenario(base, code, tmp_path):
         assert reader.get(f"/api/media/{b}/{p}/master").status_code == 404
         assert a.get(f"/api/media/{inbox}/{p}/master").content == master
         assert [v["id"] for v in post(reader, "do/browse", q="Googie")["pins"]] == [l]
+        limited = post(h, "grant", name="Reviewer", resource=b, scopes=["propose"])
+        removal = post(bearer(base, limited), "do/remove", pin=l, board=b)["result"][
+            "proposal_id"
+        ]
+        post(h, "revoke", id=limited["id"])
+        assert not h.post(
+            "/api/do/review", json={"proposal": removal, "accept": True}
+        ).is_success
+        assert post(reader, "do/browse", q="Googie")["pins"][0]["id"] == l
+        post(h, "do/review", proposal=removal, accept=False)
         post(h, "revoke", id=readonly["id"])
         post(h, "revoke", id=member["id"])
         for who in [guest, reader]:

@@ -12,7 +12,7 @@ inventory:
 
 check: ui inventory
 	uv export --locked --no-dev --no-emit-project --no-emit-package elemental-joinery --no-header | diff -u <(tail -n +3 requirements.txt) -
-	.venv/bin/ruff format --check corkboard tests
+	.venv/bin/ruff format --check corkboard tests verify.py
 	.venv/bin/ruff check --select E9,F corkboard tests
 	node_modules/.bin/prettier --check ui.jsx corkboard/static/style.css
 	PATH="$(CURDIR)/.venv/bin:$$PATH" .venv/bin/pytest -q

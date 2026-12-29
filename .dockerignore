@@ -10,3 +10,4 @@ corkboard/static/app.js
 !pyproject.toml
 !requirements.txt
 !build.txt
+!verify.py
