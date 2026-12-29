@@ -1,0 +1,7 @@
+.venv/
+__pycache__/
+node_modules/
+.ruff_cache/
+.pytest_cache/
+corkboard/static/app.js
+dist/
