@@ -1,0 +1,12 @@
+*
+!corkboard/**
+corkboard/static/app.js
+**/__pycache__
+!vendor/**
+!joinery.sha256
+!LICENSE
+!package*.json
+!ui.jsx
+!pyproject.toml
+!requirements.txt
+!build.txt
