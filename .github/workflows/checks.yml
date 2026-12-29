@@ -1,0 +1,40 @@
+name: Candidate checks
+on:
+  pull_request:
+  push:
+    branches: [main, feature/private-catalog]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        gate: [functional, audit]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24'
+      - run: |
+          git rev-parse HEAD
+          python -m pip install uv==0.13.9
+          sha256sum -c joinery.sha256
+          uv sync --locked
+          npm ci --ignore-scripts --no-audit
+      - if: matrix.gate == 'functional'
+        run: |
+          . .venv/bin/activate
+          make check
+          python tests/container.py
+      - if: matrix.gate == 'audit'
+        run: |
+          npm audit
+          uv run --locked pip-audit --disable-pip --no-deps -r requirements.txt
