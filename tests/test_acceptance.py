@@ -253,7 +253,11 @@ def scenario(base, code, tmp_path):
         assert inbox not in catalog and hidden not in catalog
         master = archive.read(p + ".webp")
         assert b"strip-this-metadata" not in master and master.startswith(b"RIFF")
+        post(a, "do/board", space=s, title="Inbox")
         page.reload()
+        page.get_by_text("＋ Add pin").click()
+        expect(page.locator("select[name=board]")).to_have_value("")
+        page.keyboard.press("Escape")
         page.get_by_role("button", name="Boards", exact=True).click()
         page.get_by_text("DynaHail", exact=False).first.click()
         page.get_by_role("heading", name="DynaHail").wait_for()
@@ -268,6 +272,10 @@ def scenario(base, code, tmp_path):
             page.screenshot(path=str(tmp_path / f"view-{w}.png"), full_page=True)
         page.get_by_label("Search pins").fill("Googie")
         expect(page.locator("article")).to_have_count(2)
+        page.get_by_text("Roadside shapes").click()
+        page.get_by_text("Open external link", exact=False).wait_for()
+        assert page.locator("a[href^=https]").count() == 0
+        page.keyboard.press("Escape")
         page.get_by_text("Canopy study").click()
         page.get_by_text("♡ Favorite", exact=True).click()
         page.get_by_text("Agent generated · ♥", exact=True).wait_for()

@@ -197,6 +197,14 @@ class Change:
     def execute(self, ctx):
         c, a, d, op = ctx.conn, ctx.actor, self.data, self.operation
         id = uid()
+        if op in ("board", "pin"):
+            if a.credential_id:
+                creator = (
+                    "Agent · "
+                    + sql(c, "select name from agents where id=?", a.id).scalar()
+                )
+            else:
+                creator = sql(c, "select name from people where id=?", a.id).scalar()
         if op == "space":
             id = space(c, d.title)
         elif op == "board":
@@ -207,7 +215,7 @@ class Change:
                 d.space,
                 d.title,
                 d.description,
-                a.id,
+                creator,
             )
         elif op == "pin":
             origin = (
@@ -227,7 +235,7 @@ class Change:
                 d.source,
                 d.tags,
                 origin,
-                a.id,
+                creator,
             )
             if self.variants and not self.dry:
                 self.queue.enqueue(c, a, d.board, "verify", {"pin": id})

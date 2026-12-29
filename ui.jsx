@@ -196,7 +196,8 @@ function App() {
   const active = boards.find((b) => b.id === board);
   const options = boards.map((b) => (
     <option key={b.id} value={b.id}>
-      {b.title} {spaces.find((s) => s.id === b.space)?.title}
+      {b.id.slice(0, 8)} · {b.title} ·{" "}
+      {spaces.find((s) => s.id === b.space)?.title}
     </option>
   ));
   const where = (
@@ -204,15 +205,19 @@ function App() {
       Board
       <select
         name="board"
-        defaultValue={board || boards.find((b) => b.title === "Inbox")?.id}
+        required
+        defaultValue={mode === "New pin" ? board : ""}
       >
+        <option disabled value="">
+          Choose a board
+        </option>
         {options}
       </select>
     </label>
   );
   const spaceOptions = spaces.map((s) => (
     <option key={s.id} value={s.id}>
-      {s.title}
+      {s.id.slice(0, 8)} · {s.title}
     </option>
   ));
   const p = detail,
@@ -257,8 +262,7 @@ function App() {
       </div>
       {active && (
         <p>
-          {active.description} · By{" "}
-          {active.creator === "owner" ? "owner" : active.creator.slice(0, 8)}
+          {active.description} · By {active.creator}
         </p>
       )}
       {!mode && <p role="alert">{error}</p>}
@@ -342,7 +346,7 @@ function App() {
                     {x.title}
                     <small>
                       {spaces.find((s) => s.id === x.space)?.title} ·{" "}
-                      {x.description}
+                      {x.id.slice(0, 8)} · {x.description}
                     </small>
                   </span>
                 </button>
@@ -365,7 +369,13 @@ function App() {
               )}
               {mode === "New board" && (
                 <label>
-                  Space<select name="space">{spaceOptions}</select>
+                  Space
+                  <select name="space" required defaultValue="">
+                    <option disabled value="">
+                      Choose a space
+                    </option>
+                    {spaceOptions}
+                  </select>
                 </label>
               )}
               <Field label="Title" name="title" required />
@@ -410,16 +420,20 @@ function App() {
                 />
               )}
               <h2>{p.title}</h2>
-              <Provenance source={p.origin + " · " + p.creator.slice(0, 8)} />
+              <Provenance source={p.origin + " · " + p.creator} />
               <p>{p.description}</p>
               <p>{p.note}</p>
               <p>{p.source}</p>
               <p>{p.tags}</p>
               {p.url && (
                 <p>
-                  <a href={p.url} rel="noopener noreferrer" target="_blank">
+                  <button
+                    onClick={() =>
+                      window.open(p.url, "_blank", "noopener,noreferrer")
+                    }
+                  >
                     Open external link ↗ {p.url}
-                  </a>
+                  </button>
                 </p>
               )}
               <button onClick={() => act("favorite", { value: !p.favorite })}>
@@ -530,7 +544,10 @@ function App() {
                 <Field name="name" label="Agent name" required />
                 <label>
                   Read access
-                  <select name="resource">
+                  <select name="resource" required defaultValue="">
+                    <option disabled value="">
+                      Choose a grant
+                    </option>
                     <optgroup label="One board">{options}</optgroup>
                     <optgroup label="Whole space including future boards">
                       {spaceOptions}
