@@ -1,1 +1,1 @@
-{"private":true,"name":"corkboard","version":"0.1.0-alpha.1","dependencies":{"@elemental-joinery/ui":"file:vendor/elemental-joinery-ui-0.1.0-rc.1.tgz","react":"19.2.4","react-dom":"19.2.4","esbuild":"0.27.4"}}
+{"private":true,"name":"corkboard","version":"0.1.0-alpha.1","dependencies":{"@elemental-joinery/ui":"file:vendor/elemental-joinery-ui-0.1.0-rc.1.tgz","esbuild":"0.28.2","prettier":"3.8.3","react":"19.2.4","react-dom":"19.2.4"}}
