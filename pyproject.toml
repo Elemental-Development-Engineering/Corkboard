@@ -1,0 +1,17 @@
+[project]
+name="corkboard"
+version="0.1.0a1"
+requires-python=">=3.12,<3.13"
+dependencies=["elemental-joinery[web,images]==0.1.0rc2","pillow==13.0.0","httpx>=0.28,<0.29"]
+[project.scripts]
+corkboard="corkboard.server:main"
+corkctl="joinery.cli:main"
+[tool.uv.sources]
+elemental-joinery={path="vendor/elemental_joinery-0.1.0rc2-py3-none-any.whl"}
+[dependency-groups]
+dev=["pytest","ruff","playwright","pip-audit"]
+[build-system]
+requires=["uv_build==0.13.9"]
+build-backend="uv_build"
+[tool.uv.build-backend]
+module-root=""

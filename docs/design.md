@@ -16,3 +16,7 @@ C2 exposes the same registry via authenticated tools, review and credential cont
 Save links as text. No fetch until total DNS/redirect deadlines and site-local IPv6
 exclusion are proven. C3 exercises packaged installs, recovery, privacy, accessibility
 and independent review before any release decision.
+
+Household amendment • The owner can provision a separate local login bound to one
+existing board for reading and adding, and revoke that grant. No inherited space
+visibility or credential management. Personal stars belong to each login.
