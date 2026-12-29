@@ -1,12 +1,15 @@
-import hashlib, json
+import hashlib
+import json
 from dataclasses import replace
 from typing import Annotated
-from pydantic import BaseModel, ConfigDict, Field
+
 from joinery.commands import CommandResult
 from joinery.contracts.registry import ApplicationRegistry, OperationSpec
-from joinery.search import compile_fts_query
 from joinery.ingest import save_link
-from .store import sql, uid, check, space, refresh, agent
+from joinery.search import compile_fts_query
+from pydantic import BaseModel, ConfigDict, Field
+
+from .store import agent, check, refresh, space, sql, uid
 
 Title = Annotated[str, Field(min_length=1, max_length=120)]
 Text = Annotated[str, Field(max_length=1000)]
@@ -112,7 +115,7 @@ def browse(c, a, board="", q="", favorites=False, offset=0, limit=12):
         where += " and s.pin is not null"
     if q.strip():
         where += " and p.id in(select id from terms where terms match ?)"
-        args.append(compile_fts_query(q))
+        args.append(compile_fts_query(q) or '""')
     rows = (
         sql(
             c,
@@ -227,9 +230,9 @@ class Change:
                 a.id,
             )
             if self.variants and not self.dry:
+                self.queue.enqueue(c, a, d.board, "verify", {"pin": id})
                 ref = self.assets.attach(c, id, self.variants, origin)
                 sql(c, "update pins set ref=? where id=?", ref, id)
-                self.queue.enqueue(c, a, d.board, "verify", {"pin": id})
             sql(
                 c,
                 "insert into terms values(?,?)",

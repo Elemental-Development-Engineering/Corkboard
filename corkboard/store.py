@@ -1,5 +1,8 @@
-import json, time, uuid
+import json
+import time
+import uuid
 from dataclasses import asdict
+
 from joinery import auth
 from joinery.commands import IdempotencyRecord
 from joinery.errors import AppError
@@ -29,8 +32,10 @@ def check(test, status=404):
 
 
 roles = {
-    "owner": frozenset("read add create propose manage curate star".split()),
-    "member": frozenset("read add star".split()),
+    "owner": frozenset(
+        ["read", "add", "create", "propose", "manage", "curate", "star"]
+    ),
+    "member": frozenset(["read", "add", "star"]),
 }
 
 

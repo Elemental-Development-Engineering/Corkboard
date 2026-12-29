@@ -1,27 +1,36 @@
-import argparse, asyncio, base64, json, os, tempfile, threading, time, zipfile
+import argparse
+import asyncio
+import base64
+import json
+import os
+import tempfile
+import threading
+import zipfile
 from pathlib import Path
 from urllib.parse import urlsplit
+
 import uvicorn
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
-from starlette.concurrency import run_in_threadpool
-from starlette.datastructures import Headers, MutableHeaders
 from joinery import auth, images
-from joinery.jobs import Queue
 from joinery.assets import Assets
 from joinery.backup import Archive
 from joinery.commands import MutationOptions, Pipeline
 from joinery.db.engine import create_db_engine
 from joinery.db.migrations import upgrade_database
 from joinery.errors import AppError
+from joinery.jobs import Queue
 from joinery.lock import InstanceLock
 from joinery.mcp import ToolEndpoint
 from joinery.storage import preflight_data_dir
-from .security import routes, authenticate
-from .store import sql, check, agent, human, uid, Store
-from .catalog import registry, browse, media, visible, Browse
+from starlette.concurrency import run_in_threadpool
+from starlette.datastructures import Headers, MutableHeaders
+
+from .catalog import Browse, browse, media, registry, visible
+from .security import authenticate, routes
+from .store import Store, agent, check, human, sql, uid
 
 PACKAGE = Path(__file__).parent
 

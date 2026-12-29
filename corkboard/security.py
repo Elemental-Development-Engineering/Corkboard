@@ -1,14 +1,17 @@
 import time
 from typing import Literal
+
 from fastapi import Request
 from fastapi.responses import JSONResponse
 from joinery import auth
 from joinery.db.engine import WRITE_OPTIONS
-from .store import human, agent, check, sql, uid, space
+
 from .catalog import Input, Title, visible
+from .store import agent, check, human, space, sql, uid
 
 
 class Credentials(Input):
+    model_config = {"str_strip_whitespace": False}
     name: Title
     password: str
     code: str = ""
@@ -198,7 +201,7 @@ def routes(app, engine, setup, secure):
                     dict(row)
                     for row in sql(
                         c,
-                        """select x.id,x.agent,b.title board,p.title pin from proposals x left join membership m on m.id=x.member left join boards b on b.id=m.board left join pins p on p.id=m.pin where x.status='pending'""",
+                        """select x.id,x.agent,m.board board_id,m.pin pin_id,b.title board,p.title pin from proposals x left join membership m on m.id=x.member left join boards b on b.id=m.board left join pins p on p.id=m.pin where x.status='pending'""",
                     ).mappings()
                 ],
             }
