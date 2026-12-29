@@ -1,7 +1,6 @@
 """Synthetic acceptance against the installed executable or a new disposable container."""
 
 import base64, io, json, os, shutil, socket, subprocess, time, uuid, zipfile
-from pathlib import Path
 from contextlib import contextmanager
 import httpx, pytest
 from PIL import Image, ImageDraw, PngImagePlugin
