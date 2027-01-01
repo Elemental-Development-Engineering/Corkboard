@@ -1,5 +1,7 @@
 # Agent access
 
+See [subboards](subboards.md) for optional parent IDs and direct-only board search and export.
+
 Use **Account → Agent access** on a new synthetic catalog. Select one space for direct board creation or one board for narrow pin access. Read access includes export and media. Add permits creating pins and collecting a visible pin within the same space. Create permits boards within a space. Propose permits requesting a membership removal. Grants expire after 30 days. Revocation takes effect on the next request, including replay and review. Rotate by issuing a replacement and revoking the original. A new grant has a new identity.
 
 The installed corkctl command uses the official MCP 2.3.0 Streamable HTTP client. Set CORK_MCP=1 when installing. In a private Bash session on the loopback host, enter the one-time displayed bearer at the prompt. Never paste it into a command.

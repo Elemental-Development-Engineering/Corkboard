@@ -289,6 +289,7 @@ def scenario(base, code, tmp_path):
         )
         page.get_by_role("button", name="Save", exact=True).click()
         page.get_by_text("Human sketch", exact=True).wait_for()
+        nested(base, page, tmp_path, h, a, grant, guest, reader, s, b, p, other, inbox)
         assert not external, external
         browser.close()
         proposal = post(a, "do/remove", pin=p, board=b)
@@ -321,6 +322,15 @@ def recovery(base, h, a, b, p, master):
     for who in [h, a]:
         assert who.post(base + "/api/do/browse", json={}).status_code == 401
     fresh = login(base)
+    restored = post(fresh, "do/browse", q="Tailfins")
+    vehicles = next(x for x in restored["boards"] if x["title"] == "Vehicles")
+    assert any(
+        row["id"] == vehicles["parent"] and row["title"] == "DynaHail"
+        for row in restored["boards"]
+    )
+    assert fresh.get(
+        f"/api/media/{vehicles['id']}/{restored['pins'][0]['id']}/master"
+    ).is_success
     agent = bearer(base, post(fresh, "grant", name="New", resource=b, scopes=[]))
     assert post(agent, "do/browse", q="Canopy")["pins"][0]["approved"]
     assert agent.get(f"/api/media/{b}/{p}/master").content == master
@@ -358,3 +368,221 @@ def test_acceptance(tmp_path):
         )
     with serve(restored, base, port, tmp_path):
         recovery(base, *result)
+
+
+def motif(kind):
+    """Original geometric shapes for the local browser drill."""
+    image = Image.new("RGB", (600, 360), "#f7dfbc")
+    d = ImageDraw.Draw(image)
+    dark = "#25433f"
+    if kind == "car":
+        d.ellipse((337, 34, 516, 213), fill="#ee945b")
+        d.polygon(
+            [
+                (50, 150),
+                (202, 170),
+                (270, 105),
+                (385, 110),
+                (440, 170),
+                (540, 184),
+                (555, 232),
+                (70, 232),
+            ],
+            fill="#397271",
+        )
+        d.polygon([(230, 167), (276, 117), (366, 120), (412, 167)], fill="#d7eae1")
+        d.line((48, 147, 545, 204), fill=dark, width=7)
+        for x in (158, 453):
+            d.ellipse((x - 44, 192, x + 44, 280), fill=dark)
+            d.ellipse((x - 25, 211, x + 25, 261), fill="#faf1da")
+        d.line((50, 282, 556, 282), fill=dark, width=4)
+    elif kind == "sign":
+        d.rectangle((0, 0, 600, 360), fill="#25534e")
+        d.polygon([(42, 103), (565, 46), (508, 286), (72, 255)], fill="#f2d8a7")
+        for x in range(140, 470, 90):
+            d.polygon(
+                [
+                    (x, 82),
+                    (x + 11, 151),
+                    (x + 47, 167),
+                    (x + 11, 180),
+                    (x, 244),
+                    (x - 11, 180),
+                    (x - 47, 167),
+                    (x - 11, 151),
+                ],
+                fill="#bf5636",
+            )
+    elif kind == "portrait":
+        d.rectangle((0, 0, 600, 360), fill="#df916a")
+        d.ellipse((176, 24, 420, 268), fill=dark)
+        d.ellipse((220, 65, 381, 253), fill="#ffdda7")
+        d.rectangle((204, 114, 398, 167), fill=dark)
+        d.line((242, 124, 224, 151), fill="white", width=9)
+        d.ellipse((127, 238, 472, 484), fill=dark)
+    else:
+        return sketch(1)
+    buf = io.BytesIO()
+    image.save(buf, "PNG")
+    return buf.getvalue()
+
+
+def nested(base, page, tmp_path, h, a, grant, guest, reader, s, b, p, other, inbox):
+    from concurrent.futures import ThreadPoolExecutor
+
+    payload = dict(
+        space=s,
+        parent=b,
+        title="Vehicles",
+        description="Silhouettes & paint",
+        idempotency_key="vehicles",
+    )
+    vehicles = cli(base, grant, "board", **payload)["result"]["id"]
+    assert cli(base, grant, "board", **payload)["replayed"]
+
+    def create(parent, key="shared-retry", client=a):
+        return client.post(
+            "/api/do/board",
+            headers={"Idempotency-Key": key},
+            json=dict(space=s, title="Characters", parent=parent),
+        )
+
+    with ThreadPoolExecutor(4) as pool:
+        results = list(pool.map(create, [b] * 4))
+    assert sorted(r.json()["replayed"] for r in results) == [False, True, True, True]
+    characters = results[0].json()["result"]["id"]
+    for parent in [vehicles, characters, inbox]:
+        assert create(parent).status_code == 422
+    for who in [h, a]:
+        assert create(other, client=who).status_code == 404
+    assert create("unknown").status_code == 404
+    signs = post(a, "do/board", space=s, parent=b, title="Signage & branding")[
+        "result"
+    ]["id"]
+
+    def add(board, title, kind):
+        r = a.post(
+            "/api/upload",
+            content=motif(kind),
+            headers={
+                "X-Pin": base64.b64encode(
+                    json.dumps(dict(board=board, title=title, generated=True)).encode()
+                ).decode(),
+                "Idempotency-Key": uuid.uuid4().hex,
+            },
+        )
+        assert r.is_success
+        return r.json()["result"]["id"]
+
+    car = add(vehicles, "Tailfins", "car")
+    sign = add(signs, "Starbursts", "sign")
+    add(characters, "Test pilot", "portrait")
+    post(a, "do/pin", board=vehicles, title="Palette", note="Sea glass and apricot")
+    post(a, "do/pin", board=vehicles, title="Motor study", url=origin + "/vehicles")
+    member = post(h, "invite", name="driver", password=password, board=vehicles)
+    driver = login(base, "driver")
+    limited = post(h, "grant", name="Mechanic", resource=vehicles, scopes=["add"])
+    mechanic = bearer(base, limited)
+    post(
+        driver,
+        "do/pin",
+        board=vehicles,
+        title="Design notes",
+        note="Keep the long roofline",
+    )
+    for who, allowed, image, denied, secret, title, term in [
+        (guest, b, p, vehicles, car, "Vehicles", "Tailfins"),
+        (reader, b, p, vehicles, car, "Vehicles", "Tailfins"),
+        (driver, vehicles, car, b, p, "DynaHail", "Canopy"),
+        (mechanic, vehicles, car, b, p, "DynaHail", "Canopy"),
+    ]:
+        result = post(who, "do/browse")
+        assert [r["id"] for r in result["boards"]] == [allowed]
+        assert "parent" not in result["boards"][0]
+        assert image in [i["id"] for i in result["pins"]]
+        assert not post(who, "do/browse", q=term)["pins"]
+        assert not post(who, "do/browse", q="Starbursts")["pins"]
+        assert who.get(f"/api/media/{allowed}/{image}/master").is_success
+        z = zipfile.ZipFile(io.BytesIO(who.get("/api/export/" + allowed).content))
+        assert image + ".webp" in z.namelist()
+        assert "parent" not in json.loads(z.read("catalog.json"))["board"]
+        for hidden in [denied, secret, title, signs, sign, "Signage", "Starbursts", s]:
+            assert (
+                hidden not in json.dumps(result)
+                and hidden not in z.read("catalog.json").decode()
+            )
+        for target, pin in [(denied, secret), (signs, sign)]:
+            assert who.post("/api/do/browse", json={"board": target}).status_code == 404
+            assert who.get("/api/export/" + target).status_code == 404
+            assert who.get(f"/api/media/{target}/{pin}/small-v1").status_code == 404
+            assert pin + ".webp" not in z.namelist()
+            assert who.post(
+                "/api/do/collect", json=dict(board=allowed, pin=pin)
+            ).status_code in (403, 404)
+        assert create(b, client=who).status_code == 403
+    assert not post(a, "do/browse", board=b, q="Tailfins")["pins"]
+    assert len(post(a, "do/browse", q="Tailfins")["pins"]) == 1
+    z = zipfile.ZipFile(io.BytesIO(h.get("/api/export/" + b).content))
+    assert car + ".webp" not in z.namelist()
+    assert vehicles not in z.read("catalog.json").decode()
+    # A pin explicitly filed twice remains available on the other board after review.
+    post(a, "do/collect", pin=p, board=vehicles)
+    assert mechanic.get(f"/api/media/{vehicles}/{p}/master").is_success
+    change = post(a, "do/remove", pin=p, board=vehicles)
+    assert change["review_required"] and post(driver, "do/browse", q="Canopy")["pins"]
+    post(h, "do/review", proposal=change["result"]["proposal_id"], accept=True)
+    assert not post(driver, "do/browse", q="Canopy")["pins"]
+    assert reader.get(f"/api/media/{b}/{p}/master").is_success
+    page.reload()
+    page.get_by_role("button", name="Boards", exact=True).click()
+    expect(page.locator(".folders")).to_be_visible()
+    expect(page.locator(".folders")).not_to_contain_text("Vehicles")
+    page.locator(".folder").filter(has_text="DynaHail").click()
+    page.get_by_text("＋ Subboard").click()
+    page.get_by_label("Title", exact=True).fill("Architecture")
+    page.get_by_role("button", name="Save", exact=True).click()
+    page.get_by_role("heading", name="Architecture", exact=True).wait_for()
+    architecture = next(
+        row["id"]
+        for row in post(a, "do/browse")["boards"]
+        if row["title"] == "Architecture"
+    )
+    add(architecture, "Cantilever", "roof")
+    page.get_by_role("button", name="DynaHail", exact=True).click()
+    for w in [1440, 390]:
+        page.set_viewport_size({"width": w, "height": 960})
+        for name in ["parent", "vehicles"]:
+            if name == "parent":
+                expect(page.locator(".folder img")).to_have_count(4)
+                expect(page.locator("article")).to_have_count(8)
+            else:
+                expect(page.locator("article")).to_have_count(4)
+                expect(page.locator(".folder")).to_have_count(0)
+                expect(page.get_by_text("＋ Subboard")).to_have_count(0)
+                expect(page.get_by_label("Breadcrumb")).to_contain_text("Vehicles")
+            for img in page.locator("img").all():
+                img.scroll_into_view_if_needed()
+                img.evaluate("i=>i.decode()")
+            page.evaluate("window.scrollTo(0,0)")
+            assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+            page.screenshot(path=str(tmp_path / f"{name}-{w}.png"), full_page=True)
+            if name == "parent":
+                page.locator(".folder").filter(has_text="Vehicles").click()
+            else:
+                page.get_by_role("button", name="DynaHail", exact=True).click()
+    child = page.context.browser.new_page(viewport={"width": 390, "height": 844})
+    child.goto(base)
+    child.get_by_label("Username").fill("driver")
+    child.get_by_label("Password", exact=False).fill(password)
+    child.get_by_text("Sign in", exact=True).click()
+    child.get_by_role("button", name="Boards", exact=True).click()
+    expect(child.locator(".folder")).to_have_count(1)
+    child.locator(".folder").click()
+    child.get_by_role("heading", name="Vehicles").wait_for()
+    expect(child.locator("body")).not_to_contain_text("DynaHail")
+    child.close()
+    for credential, client in [(member, driver), (limited, mechanic)]:
+        post(h, "revoke", id=credential["id"])
+        assert client.get("/api/export/" + vehicles).status_code == 401
+        assert client.get(f"/api/media/{vehicles}/{car}/master").status_code == 401
+        assert client.post("/api/do/browse", json={}).status_code == 401

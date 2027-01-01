@@ -21,6 +21,7 @@ from joinery.commands import MutationOptions, Pipeline
 from joinery.db.engine import create_db_engine
 from joinery.db.migrations import upgrade_database
 from joinery.errors import AppError
+from joinery.fs import fsync_dir
 from joinery.jobs import Queue
 from joinery.lock import InstanceLock
 from joinery.mcp import ToolEndpoint
@@ -41,7 +42,47 @@ def clean(c):
     c.execute("insert into terms(terms) values('rebuild')")
 
 
-archive = Archive("corkboard", "c001", clean)
+REVISION = "c002"
+archive = Archive("corkboard", REVISION, clean)
+
+
+def restore(source, root):
+    # Select only a supported adapter. Joinery verifies the full manifest and payload.
+    with zipfile.ZipFile(source) as z:
+        info = z.getinfo("manifest.json")
+        if info.compress_type != zipfile.ZIP_STORED or info.file_size > 2**21:
+            raise ValueError("Invalid manifest")
+        manifest = json.loads(z.read(info))
+        legacy = isinstance(manifest, dict) and manifest.get("revision") == "c001"
+    if not legacy:
+        return archive.restore(source, root)
+    # Keep the final name vacant until the flat archive has migrated successfully.
+    with (
+        InstanceLock(root.parent, holder="restore", filename="restore.lock"),
+        tempfile.TemporaryDirectory(dir=root.parent) as tmp,
+    ):
+        if root.exists() or root.is_symlink():
+            raise FileExistsError(root)
+        stage = Path(tmp) / "catalog"
+        Archive("corkboard", "c001", clean).restore(source, stage)
+        db = stage / "db/reference.sqlite3"
+        with InstanceLock(stage, holder="upgrade") as lock:
+            engine = create_db_engine(db)
+            try:
+                upgrade_database(
+                    engine,
+                    db,
+                    PACKAGE / "migrations",
+                    data_dir=stage,
+                    instance_lock=lock,
+                )
+            finally:
+                engine.dispose()
+            archive.verify(db, Assets(stage))
+        if root.exists() or root.is_symlink():
+            raise FileExistsError(root)
+        os.rename(stage, root)
+        fsync_dir(root.parent)
 
 
 def authorized(c, j, now):
@@ -147,7 +188,7 @@ def create(engine, assets, setup, origin, mcp, queue):
     def ready():
         with engine.connect() as c:
             check(
-                sql(c, "select version_num from alembic_version").scalar() == "c001",
+                sql(c, "select version_num from alembic_version").scalar() == REVISION,
                 503,
             )
         return {"ok": True}
@@ -311,7 +352,7 @@ def main():
     if opt.action in ("restore", "backup") and not opt.archive:
         parser.error("archive required")
     if opt.action == "restore":
-        archive.restore(opt.archive, root)
+        restore(opt.archive, root)
         return
     preflight_data_dir(root)
     with InstanceLock(root, holder="corkboard") as lock:
