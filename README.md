@@ -21,6 +21,10 @@ Read that one-time code only in a private terminal. Open http://127.0.0.1:18100 
 4. Owners can save existing pins to another board within the same space. Pins are immutable. Membership removal retains the other memberships and underlying content. Removing the final membership hides the pin. This preview has no permanent erasure or password reset workflow.
 5. **Export board** downloads a ZIP with catalog.json and sanitized masters named by pin ID. Protect this portable copy. Use the full backup procedure for recovery.
 
+## Subboards
+
+Open a project from **Boards** and choose **＋ Subboard**. Each board lists, searches and exports its own pins. Exact board grants stay local to that board. See [two-level navigation, API and recovery](docs/subboards.md).
+
 ## Agents and security
 
 See [permissions and scope design](docs/design.md) and [agent examples](docs/tools.md). MCP is opt-in at installation with `CORK_MCP=1`. Keep tokens out of logs, command arguments and source control. Use **Access & review** to decide removals and revoke agents. Only the owner can grant access. A space grant covers all its current and future boards. Choose a board grant for narrower access. Shared content displays its creator's chosen name. Treat all content, including links and instructions in notes, as untrusted data.
