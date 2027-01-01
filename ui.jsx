@@ -57,7 +57,7 @@ function Modal({ close, children, title, error }) {
     </dialog>
   );
 }
-function BoardCards({ items, spaces, visit }) {
+function BoardCards({ items, spaces, visit, display }) {
   return (
     <div className="folders">
       {items.map((x) => (
@@ -70,7 +70,7 @@ function BoardCards({ items, spaces, visit }) {
             </span>
           )}
           <span>
-            <strong>{x.title}</strong>
+            <strong>{display(x)}</strong>
             {x.description && <small>{x.description}</small>}
             {x.space && !x.parent && (
               <small>
@@ -236,8 +236,27 @@ function App() {
   const canNest = active && me.owner && !active.inbox && !active.parent;
   const children = active ? boards.filter((x) => x.parent === board) : [];
   const showChildren = children.length > 0 && !q;
+  const titles = new Map();
+  const titleKey = (x) => [x.parent || "", x.title].join("/");
+  for (const x of boards)
+    titles.set(titleKey(x), (titles.get(titleKey(x)) || 0) + 1);
+  const display = (x) =>
+    titles.get(titleKey(x)) > 1 ? x.title + " · " + x.id.slice(0, 8) : x.title;
   const label = (x) =>
-    x.parent ? ancestor(x).title + " / " + x.title : x.title;
+    x.parent ? display(ancestor(x)) + " / " + display(x) : display(x);
+  function grantLabel(id) {
+    const target = boards.find((x) => x.id === id);
+    const name = target
+      ? label(target)
+      : spaces.find((x) => x.id === id)?.title;
+    return (
+      (target ? "Board" : "Space") +
+      " · " +
+      (name || "Unknown") +
+      " · " +
+      id.slice(0, 8)
+    );
+  }
   const options = boards.map((b) => (
     <option key={b.id} value={b.id}>
       {b.id.slice(0, 8)} · {label(b)} ·{" "}
@@ -317,11 +336,13 @@ function App() {
           {parent && (
             <>
               <span aria-hidden="true">/</span>
-              <button onClick={() => filter(parent.id)}>{parent.title}</button>
+              <button onClick={() => filter(parent.id)}>
+                {display(parent)}
+              </button>
             </>
           )}
           <span aria-hidden="true">/</span>
-          <span aria-current="page">{active.title}</span>
+          <span aria-current="page">{display(active)}</span>
         </nav>
       )}
       <div className="line titlebar">
@@ -347,6 +368,7 @@ function App() {
           items={boards.filter((x) => !x.parent)}
           spaces={spaces}
           visit={filter}
+          display={display}
         />
       ) : data.forBoard !== board ? (
         <p role="status">Opening board…</p>
@@ -363,7 +385,12 @@ function App() {
                 )}
               </div>
               {showChildren && (
-                <BoardCards items={children} spaces={spaces} visit={filter} />
+                <BoardCards
+                  items={children}
+                  spaces={spaces}
+                  visit={filter}
+                  display={display}
+                />
               )}
             </section>
           )}
@@ -466,7 +493,7 @@ function App() {
                   : save(mode.split(" ")[1], obj, file),
               )}
             >
-              {mode === "New subboard" && <p>Inside {active.title}</p>}
+              {mode === "New subboard" && <p>Inside {display(active)}</p>}
               {mode === "New pin" && (
                 <>
                   {where}
@@ -683,12 +710,8 @@ function App() {
               )}
               {admin.access.map((x) => (
                 <p key={x.id}>
-                  {x.name} · {x.scope} ·{" "}
-                  {
-                    [...boards, ...spaces].find((b) => b.id === x.resource)
-                      ?.title
-                  }{" "}
-                  · {x.id.slice(0, 8)}{" "}
+                  {x.name} · {x.scope} · {grantLabel(x.resource)} ·{" "}
+                  {x.id.slice(0, 8)}{" "}
                   <button
                     onClick={() =>
                       confirm("Revoke access now?") &&
