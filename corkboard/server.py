@@ -21,6 +21,7 @@ from joinery.commands import MutationOptions, Pipeline
 from joinery.db.engine import create_db_engine
 from joinery.db.migrations import upgrade_database
 from joinery.errors import AppError
+from joinery.fs import fsync_dir
 from joinery.jobs import Queue
 from joinery.lock import InstanceLock
 from joinery.mcp import ToolEndpoint
@@ -53,23 +54,35 @@ def restore(source, root):
             raise ValueError("Invalid manifest")
         manifest = json.loads(z.read(info))
         legacy = isinstance(manifest, dict) and manifest.get("revision") == "c001"
-    adapter = Archive("corkboard", "c001", clean) if legacy else archive
-    adapter.restore(source, root)
-    if legacy:
-        db = root / "db/reference.sqlite3"
-        with InstanceLock(root, holder="upgrade") as lock:
+    if not legacy:
+        return archive.restore(source, root)
+    # Keep the final name vacant until the flat archive has migrated successfully.
+    with (
+        InstanceLock(root.parent, holder="restore", filename="restore.lock"),
+        tempfile.TemporaryDirectory(dir=root.parent) as tmp,
+    ):
+        if root.exists() or root.is_symlink():
+            raise FileExistsError(root)
+        stage = Path(tmp) / "catalog"
+        Archive("corkboard", "c001", clean).restore(source, stage)
+        db = stage / "db/reference.sqlite3"
+        with InstanceLock(stage, holder="upgrade") as lock:
             engine = create_db_engine(db)
             try:
                 upgrade_database(
                     engine,
                     db,
                     PACKAGE / "migrations",
-                    data_dir=root,
+                    data_dir=stage,
                     instance_lock=lock,
                 )
-                archive.verify(db, Assets(root))
             finally:
                 engine.dispose()
+            archive.verify(db, Assets(stage))
+        if root.exists() or root.is_symlink():
+            raise FileExistsError(root)
+        os.rename(stage, root)
+        fsync_dir(root.parent)
 
 
 def authorized(c, j, now):

@@ -102,7 +102,7 @@ def browse(c, a, board="", q="", favorites=False, offset=0, limit=12):
     boards = []
     for r in sql(
         c,
-        """select b.*, (select m.pin from membership m join pins p on p.id=m.pin
+        """select b.id,b.space,b.title,b.description,b.creator,b.parent,b.inbox, (select m.pin from membership m join pins p on p.id=m.pin
  where m.board=b.id and p.ref is not null order by m.rowid desc limit 1) cover
  from boards b where ? is null or b.id in(select value from json_each(?)) order by b.rowid desc""",
         grants,
