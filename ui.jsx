@@ -57,10 +57,39 @@ function Modal({ close, children, title, error }) {
     </dialog>
   );
 }
+function BoardCards({ items, spaces, visit }) {
+  return (
+    <div className="folders">
+      {items.map((x) => (
+        <button key={x.id} className="folder" onClick={() => visit(x.id)}>
+          {x.cover ? (
+            <img src={pic(x.id, x.cover)} alt="" />
+          ) : (
+            <span className="monogram" aria-hidden="true">
+              {x.inbox ? "↓" : Array.from(x.title)[0]}
+            </span>
+          )}
+          <span>
+            <strong>{x.title}</strong>
+            {x.description && <small>{x.description}</small>}
+            {x.space && !x.parent && (
+              <small>
+                {spaces.find((s) => s.id === x.space)?.title} ·{" "}
+                {x.id.slice(0, 8)}
+              </small>
+            )}
+          </span>
+        </button>
+      ))}
+    </div>
+  );
+}
 function App() {
   const [me, user] = state(null),
     [data, set] = state(null),
     [board, select] = state(""),
+    [directory, listBoards] = state(false),
+    heading = useRef(),
     [q, search] = state(""),
     [fav, star] = state(false),
     [mode, show] = state(""),
@@ -116,6 +145,7 @@ function App() {
       favorites: fav,
       offset: more ? data.pins.length : 0,
     });
+    res.forBoard = board;
     if (id === seq.current)
       set(more ? { ...res, pins: [...data.pins, ...res.pins] } : res);
   }
@@ -141,7 +171,12 @@ function App() {
     reveal("");
   }
   const close = () => open();
-  function filter(b = "", f = false) {
+  function filter(b = "", f = false, index = false) {
+    listBoards(index);
+    requestAnimationFrame(() => {
+      heading.current?.focus({ preventScroll: true });
+      window.scrollTo(0, 0);
+    });
     select(b);
     star(f);
     search("");
@@ -159,7 +194,9 @@ function App() {
     }
     let r = await api(img ? "upload" : "do/" + op, img || obj, h);
     if (op === "board" || op === "pin") {
-      filter(op === "board" ? r.result.id : obj.board);
+      const target = op === "board" ? r.result.id : obj.board;
+      filter(target);
+      if (target !== board || q || fav) return;
     } else close();
     await load();
   }
@@ -194,9 +231,16 @@ function App() {
   if (!data) return <main role="status">{error || "Gathering pins…"}</main>;
   const { boards, spaces, pins, more } = data;
   const active = boards.find((b) => b.id === board);
+  const ancestor = (x) => boards.find((y) => y.id === x?.parent);
+  const parent = ancestor(active);
+  const canNest = active && me.owner && !active.inbox && !active.parent;
+  const children = active ? boards.filter((x) => x.parent === board) : [];
+  const showChildren = children.length > 0 && !q;
+  const label = (x) =>
+    x.parent ? ancestor(x).title + " / " + x.title : x.title;
   const options = boards.map((b) => (
     <option key={b.id} value={b.id}>
-      {b.id.slice(0, 8)} · {b.title} ·{" "}
+      {b.id.slice(0, 8)} · {label(b)} ·{" "}
       {spaces.find((s) => s.id === b.space)?.title}
     </option>
   ));
@@ -231,9 +275,16 @@ function App() {
         <input
           type="search"
           aria-label="Search pins"
-          placeholder="Search titles, sources, notes and tags"
+          placeholder={
+            active
+              ? "Search this board’s pins"
+              : "Search titles, sources, notes and tags"
+          }
           value={q}
-          onChange={(e) => search(e.target.value)}
+          onChange={(e) => {
+            listBoards(false);
+            search(e.target.value);
+          }}
         />
         <button className="primary" onClick={() => open("New pin")}>
           ＋ Add pin
@@ -241,125 +292,181 @@ function App() {
         <button onClick={() => open("Account")}>{me.name}</button>
       </header>
       <nav aria-label="Library">
-        <button aria-pressed={!board && !fav} onClick={() => filter()}>
+        <button
+          aria-pressed={!directory && !board && !fav}
+          onClick={() => filter()}
+        >
           Recent
         </button>
         <button aria-pressed={fav} onClick={() => filter("", true)}>
           ♡ Favorites
         </button>
-        <button onClick={() => open("Boards")}>Boards</button>
+        <button
+          aria-pressed={directory}
+          onClick={() => filter("", false, true)}
+        >
+          Boards
+        </button>
         {me.owner && (
           <button onClick={() => open("New board")}>＋ Board</button>
         )}
       </nav>
-      <div className="line">
-        <h1>
-          {q
-            ? "Search results"
-            : active?.title || (fav ? "Favorites" : "All pins")}
+      {active && (
+        <nav aria-label="Breadcrumb" className="crumb">
+          <button onClick={() => filter("", false, true)}>All boards</button>
+          {parent && (
+            <>
+              <span aria-hidden="true">/</span>
+              <button onClick={() => filter(parent.id)}>{parent.title}</button>
+            </>
+          )}
+          <span aria-hidden="true">/</span>
+          <span aria-current="page">{active.title}</span>
+        </nav>
+      )}
+      <div className="line titlebar">
+        <h1 ref={heading} tabIndex={-1}>
+          {directory
+            ? "Boards"
+            : active?.title ||
+              (q ? "Search results" : fav ? "Favorites" : "All pins")}
         </h1>
         {active && <a href={"/api/export/" + board}>Export board ↓</a>}
+        {directory && me.owner && (
+          <button onClick={() => open("New space")}>＋ Private space</button>
+        )}
       </div>
       {active && (
         <p>
-          {active.description} · By {active.creator}
+          {active.description && active.description + " · "}By {active.creator}
         </p>
       )}
       {!mode && <p role="alert">{error}</p>}
-      {!pins.length ? (
-        <section className="empty">
-          <span>✳</span>
-          <h2>
-            {q
-              ? "No matching pins"
-              : fav
-                ? "Save your favorites"
-                : "A little room for ideas"}
-          </h2>
-          <p>
-            {q
-              ? "Try a different word."
-              : fav
-                ? "Use the heart on any pin to keep it here."
-                : "Pin a sketch, a link or a thought to get started."}
-          </p>
-          <button
-            className="primary"
-            onClick={() => (q ? search("") : fav ? filter() : open("New pin"))}
-          >
-            {q ? "Clear search" : fav ? "See recent pins" : "Add a first pin"}
-          </button>
-        </section>
+      {directory ? (
+        <BoardCards
+          items={boards.filter((x) => !x.parent)}
+          spaces={spaces}
+          visit={filter}
+        />
+      ) : data.forBoard !== board ? (
+        <p role="status">Opening board…</p>
       ) : (
-        <div className="grid">
-          {pins.map((item) => (
-            <article key={item.id}>
-              <button
-                className="tile"
-                onClick={() => {
-                  focus(item);
-                  open("Pin details");
-                }}
-              >
-                {item.image ? (
-                  <img
-                    loading="lazy"
-                    src={pic(item.boards[0], item.id)}
-                    alt={item.description || ""}
-                  />
-                ) : (
-                  <div className="paper">
-                    <small>{item.url ? "↗  SAVED LINK" : "✎  NOTE"}</small>
-                    <div>
-                      {item.note || item.description || item.url || item.title}
-                    </div>
-                  </div>
+        <>
+          {!q && (showChildren || canNest) && (
+            <section className="subboards" aria-label="Subboards">
+              <div className="line">
+                {showChildren && <h2>Subboards</h2>}
+                {canNest && (
+                  <button onClick={() => open("New subboard")}>
+                    ＋ Subboard
+                  </button>
                 )}
-                <h3>{item.title}</h3>
-                <small>
-                  {item.origin}
-                  {!!item.approved && " · Approved"}
-                  {!!item.favorite && " · ♥"}
-                </small>
-              </button>
-            </article>
-          ))}
-        </div>
-      )}
-      {more && (
-        <button disabled={busy} onClick={() => run(() => load(true))}>
-          More pins
-        </button>
+              </div>
+              {showChildren && (
+                <BoardCards items={children} spaces={spaces} visit={filter} />
+              )}
+            </section>
+          )}
+          {active && (q || showChildren) && (
+            <h2>{q ? "Matching pins" : "Pins on this board"}</h2>
+          )}
+          {!pins.length ? (
+            showChildren ? (
+              <p>Use Add pin to save directly here.</p>
+            ) : (
+              <section className="empty">
+                <span>✳</span>
+                <h2>
+                  {q
+                    ? "No matching pins"
+                    : fav
+                      ? "Save your favorites"
+                      : "A little room for ideas"}
+                </h2>
+                <p>
+                  {q
+                    ? "Try a different word."
+                    : fav
+                      ? "Use the heart on any pin to keep it here."
+                      : "Pin a sketch, a link or a thought to get started."}
+                </p>
+                <button
+                  className="primary"
+                  onClick={() =>
+                    q ? search("") : fav ? filter() : open("New pin")
+                  }
+                >
+                  {q
+                    ? "Clear search"
+                    : fav
+                      ? "See recent pins"
+                      : "Add a first pin"}
+                </button>
+              </section>
+            )
+          ) : (
+            <div className="grid">
+              {pins.map((item) => (
+                <article key={item.id}>
+                  <button
+                    className="tile"
+                    onClick={() => {
+                      focus(item);
+                      open("Pin details");
+                    }}
+                  >
+                    {item.image ? (
+                      <img
+                        loading="lazy"
+                        src={pic(item.boards[0], item.id)}
+                        alt={item.description || ""}
+                      />
+                    ) : (
+                      <div className="paper">
+                        <small>{item.url ? "↗  SAVED LINK" : "✎  NOTE"}</small>
+                        <div>
+                          {item.note ||
+                            item.description ||
+                            item.url ||
+                            item.title}
+                        </div>
+                      </div>
+                    )}
+                    <h3>{item.title}</h3>
+                    <small>
+                      {item.origin}
+                      {!!item.approved && " · Approved"}
+                      {!!item.favorite && " · ♥"}
+                    </small>
+                  </button>
+                </article>
+              ))}
+            </div>
+          )}
+          {more && (
+            <button disabled={busy} onClick={() => run(() => load(true))}>
+              More pins
+            </button>
+          )}
+        </>
       )}
       {mode && (
         <Modal key={mode} title={mode} close={close} error={error}>
-          {mode === "Boards" && (
-            <>
-              {boards.map((x) => (
-                <button
-                  key={x.id}
-                  className="board"
-                  onClick={() => filter(x.id)}
-                >
-                  {x.cover ? <img src={pic(x.id, x.cover)} alt="" /> : <i>✳</i>}
-                  <span>
-                    {x.title}
-                    <small>
-                      {spaces.find((s) => s.id === x.space)?.title} ·{" "}
-                      {x.id.slice(0, 8)} · {x.description}
-                    </small>
-                  </span>
-                </button>
-              ))}
-              {me.owner && (
-                <button onClick={() => open("New space")}>
-                  ＋ Private space
-                </button>
+          {["New pin", "New board", "New subboard", "New space"].includes(
+            mode,
+          ) && (
+            <form
+              onSubmit={form((obj) =>
+                mode === "New subboard"
+                  ? save("board", {
+                      ...obj,
+                      space: active.space,
+                      parent: board,
+                    })
+                  : save(mode.split(" ")[1], obj, file),
               )}
-            </>
-          )}
-          {["New pin", "New board", "New space"].includes(mode) && (
-            <form onSubmit={form((obj) => save(mode.split(" ")[1], obj, file))}>
+            >
+              {mode === "New subboard" && <p>Inside {active.title}</p>}
               {mode === "New pin" && (
                 <>
                   {where}
@@ -446,7 +553,7 @@ function App() {
               )}
               {p.boards.map((id) => (
                 <p key={id}>
-                  {boards.find((x) => x.id === id)?.title}{" "}
+                  {label(boards.find((x) => x.id === id))}{" "}
                   {me.owner && (
                     <button
                       onClick={() =>

@@ -22,8 +22,7 @@ main {
 header,
 .line,
 nav,
-.brand,
-.board {
+.brand {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -269,19 +268,108 @@ textarea {
   font-size: 38px;
   margin-top: 32px;
 }
-.board {
-  width: 100%;
-  text-align: left;
-  padding: 8px;
-  border-radius: 15px;
+
+.titlebar {
+  flex-wrap: wrap;
 }
-.board img,
-.board i {
-  width: 62px;
-  height: 62px;
+.titlebar a {
+  display: flex;
+  align-items: center;
+}
+.titlebar h1:focus {
+  outline: none;
+}
+.crumb {
+  margin: 0 0 4px;
+  font-size: 14px;
+  color: #656b60;
+  gap: 10px;
+  overflow-wrap: anywhere;
+}
+.crumb button {
+  border: 0;
+  padding: 0;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  overflow-wrap: anywhere;
+}
+.folders {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 245px), 1fr));
+  gap: 18px;
+  margin: 20px 0;
+}
+.folder {
+  display: flex;
+  align-items: center;
+  padding: 9px;
+  gap: 14px;
+  text-align: left;
+  border-radius: 20px;
+  overflow-wrap: anywhere;
+  background: #fffef9;
+}
+.folder img,
+.monogram {
+  width: 84px;
+  height: 84px;
   object-fit: cover;
-  flex-shrink: 0;
-  text-align: center;
+  border-radius: 13px;
+  flex: none;
+}
+.monogram {
+  display: grid;
+  place-items: center;
+  color: #344532;
+  background: #e3e7da;
+  font:
+    36px Georgia,
+    serif;
+}
+.folder:nth-child(2n) .monogram {
+  background: #f1dfcd;
+}
+.folder strong {
+  font-size: 17px;
+}
+.folder small {
+  font-weight: 400;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.subboards {
+  margin: 22px 0;
+}
+.subboards .folders {
+  margin: 10px 0 30px;
+}
+.subboards h2,
+.subboards + h2 {
+  font-size: 24px;
+}
+@media (max-width: 650px) {
+  .folders {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .folder {
+    display: block;
+    padding: 7px 7px 12px;
+  }
+  .folder img,
+  .monogram {
+    width: 100%;
+    height: 84px;
+    margin-bottom: 6px;
+  }
+  .folder strong {
+    font-size: 15px;
+  }
+  .folder small {
+    font-size: 12px;
+  }
 }
 [role="alert"] {
   color: #983820;
