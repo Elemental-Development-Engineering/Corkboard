@@ -83,7 +83,7 @@ def space(c, title):
     sql(c, "insert into spaces values(?,?)", s, title)
     sql(
         c,
-        "insert into boards values(?,?,?,?,?)",
+        "insert into boards(id,space,title,description,creator,inbox) values(?,?,?,?,?,1)",
         uid(),
         s,
         "Inbox",

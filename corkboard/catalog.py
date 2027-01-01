@@ -24,6 +24,10 @@ class Space(Input):
 
 
 class Board(Space):
+    parent: Title | None = Field(
+        None,
+        description="Optional accessible top-level board ID in this space. Inbox cannot contain subboards.",
+    )
     space: Title
     description: Text = ""
 
@@ -107,6 +111,8 @@ def browse(c, a, board="", q="", favorites=False, offset=0, limit=12):
         item = dict(r)
         if not a.can_access_resource(r.space):
             item.pop("space")
+        if r.parent is None or not a.can_access_resource(r.parent):
+            item.pop("parent")
         boards.append(item)
     allowed = json.dumps([board] if board else [b["id"] for b in boards])
     args = [a.id, allowed]
@@ -167,7 +173,7 @@ class Change:
 
     def fingerprint_payload(self):
         return dict(
-            self.data.model_dump(),
+            self.data.model_dump(exclude_none=True),
             image=hashlib.sha256(self.variants["master"]).hexdigest()
             if self.variants
             else None,
@@ -177,6 +183,16 @@ class Change:
         c, a, d = ctx.conn, ctx.actor, self.data
         if isinstance(d, Board):
             check(sql(c, "select 1 from spaces where id=?", d.space).scalar())
+            if d.parent is not None:
+                check(visible(c, a, d.parent) == d.space)
+                check(
+                    sql(
+                        c,
+                        "select 1 from boards where id=? and parent is null and inbox=0",
+                        d.parent,
+                    ).scalar(),
+                    422,
+                )
         if hasattr(d, "board"):
             target = visible(c, a, d.board)
             if self.operation == "collect":
@@ -210,12 +226,13 @@ class Change:
         elif op == "board":
             sql(
                 c,
-                "insert into boards values(?,?,?,?,?)",
+                "insert into boards(id,space,title,description,creator,parent) values(?,?,?,?,?,?)",
                 id,
                 d.space,
                 d.title,
                 d.description,
                 creator,
+                d.parent,
             )
         elif op == "pin":
             origin = (
@@ -302,7 +319,7 @@ registry.register(
         "browse",
         1,
         "Browse",
-        "Recent pins and visible boards. Search metadata using q.",
+        "Visible boards include parent when accessible. Search pins using q. Supply board for direct pins only, excluding descendants.",
         Browse,
         Page,
         read_only=True,
@@ -336,7 +353,7 @@ register(
     "board",
     Board,
     "create",
-    "Create a board inside a granted space. Supply idempotency_key.",
+    "Create a board in a granted space. Optional parent creates a subboard under a top-level non-Inbox board. Supply idempotency_key.",
 )
 register(
     "pin",

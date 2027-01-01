@@ -41,7 +41,35 @@ def clean(c):
     c.execute("insert into terms(terms) values('rebuild')")
 
 
-archive = Archive("corkboard", "c001", clean)
+REVISION = "c002"
+archive = Archive("corkboard", REVISION, clean)
+
+
+def restore(source, root):
+    # Select only a supported adapter. Joinery verifies the full manifest and payload.
+    with zipfile.ZipFile(source) as z:
+        info = z.getinfo("manifest.json")
+        if info.compress_type != zipfile.ZIP_STORED or info.file_size > 2**21:
+            raise ValueError("Invalid manifest")
+        manifest = json.loads(z.read(info))
+        legacy = isinstance(manifest, dict) and manifest.get("revision") == "c001"
+    adapter = Archive("corkboard", "c001", clean) if legacy else archive
+    adapter.restore(source, root)
+    if legacy:
+        db = root / "db/reference.sqlite3"
+        with InstanceLock(root, holder="upgrade") as lock:
+            engine = create_db_engine(db)
+            try:
+                upgrade_database(
+                    engine,
+                    db,
+                    PACKAGE / "migrations",
+                    data_dir=root,
+                    instance_lock=lock,
+                )
+                archive.verify(db, Assets(root))
+            finally:
+                engine.dispose()
 
 
 def authorized(c, j, now):
@@ -147,7 +175,7 @@ def create(engine, assets, setup, origin, mcp, queue):
     def ready():
         with engine.connect() as c:
             check(
-                sql(c, "select version_num from alembic_version").scalar() == "c001",
+                sql(c, "select version_num from alembic_version").scalar() == REVISION,
                 503,
             )
         return {"ok": True}
@@ -311,7 +339,7 @@ def main():
     if opt.action in ("restore", "backup") and not opt.archive:
         parser.error("archive required")
     if opt.action == "restore":
-        archive.restore(opt.archive, root)
+        restore(opt.archive, root)
         return
     preflight_data_dir(root)
     with InstanceLock(root, holder="corkboard") as lock:
